@@ -1,0 +1,15 @@
+export const Iskali = {
+  background: '#F3F7F4',
+  surface: '#FFFFFF',
+  forest: '#164A39',
+  forestDark: '#103D30',
+  green: '#16A982',
+  greenLight: '#E4F1EA',
+  teal: '#078D94',
+  magenta: '#BF198E',
+  text: '#273C33',
+  muted: '#718078',
+  border: '#E4EBE6',
+  warning: '#A96A17',
+  warningLight: '#FFF4E1',
+} as const;
