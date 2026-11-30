@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
+import { useRole, type AppRole } from '@/context/role-context';
 import {
   AuthFrame,
   BrandLogo,
@@ -22,13 +23,38 @@ function AuthBrand({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 export function LoginScreen() {
+  const { signIn } = useRole();
+  const [selectedRole, setSelectedRole] = useState<AppRole>('volunteer');
+
   function continueToApp() {
-    router.replace('/volunteer/home');
+    signIn(selectedRole);
+    router.replace(selectedRole === 'volunteer' ? '/volunteer/home' : '/coordination/home');
   }
 
   return (
     <AuthFrame>
       <AuthBrand title="Bienvenido" subtitle="Tu tiempo transforma vidas." />
+
+      <View style={styles.roleSelector}>
+        {([
+          ['volunteer', 'Voluntario'],
+          ['coordination', 'Coordinadora'],
+        ] as const).map(([role, label]) => {
+          const selected = role === selectedRole;
+          return (
+            <Pressable
+              key={role}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setSelectedRole(role)}
+              style={[styles.roleOption, selected && styles.roleOptionSelected]}>
+              <Text style={[styles.roleOptionText, selected && styles.roleOptionTextSelected]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <Field
         label="Correo electrónico"
@@ -248,6 +274,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginBottom: 8,
+  },
+  roleSelector: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    borderRadius: 14,
+    backgroundColor: Iskali.greenLight,
+  },
+  roleOption: {
+    flex: 1,
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+  },
+  roleOptionSelected: {
+    backgroundColor: Iskali.forest,
+  },
+  roleOptionText: {
+    color: Iskali.muted,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  roleOptionTextSelected: {
+    color: '#FFFFFF',
   },
   authTitle: {
     color: Iskali.text,

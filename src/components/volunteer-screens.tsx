@@ -1,9 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
+import { useRole } from '@/context/role-context';
+import { useVolunteerData } from '@/context/volunteer-context';
+import { activities, featuredActivity, rewards, volunteerDemo } from '@/data/volunteer';
 import {
   AppFrame,
   Avatar,
@@ -17,11 +20,25 @@ import {
 } from '@/components/iskali-ui';
 
 export function VolunteerHomeScreen() {
+  const { points } = useVolunteerData();
+
   return (
-    <AppFrame role="volunteer" activeTab="home" title="Hola, Mariana 👋" subtitle="San Martín Texmelucan">
+    <AppFrame
+      role="volunteer"
+      activeTab="home"
+      title={`Hola, ${volunteerDemo.firstName} 👋`}
+      subtitle={volunteerDemo.location}>
       <View style={styles.metricsGrid}>
-        <MetricCard icon="◷" value="128 h" label="Horas sociales acumuladas" />
-        <MetricCard icon="▤" value="24" label="Eventos asistidos" />
+        <MetricCard
+          icon="◷"
+          value={`${volunteerDemo.hours} h`}
+          label="Horas sociales acumuladas"
+        />
+        <MetricCard
+          icon="▤"
+          value={`${volunteerDemo.eventsAttended}`}
+          label="Eventos asistidos"
+        />
       </View>
 
       <Pressable
@@ -37,7 +54,7 @@ export function VolunteerHomeScreen() {
           />
         </View>
         <View style={styles.pointsRow}>
-          <Text style={styles.pointsValue}>150</Text>
+          <Text style={styles.pointsValue}>{points.toLocaleString('en-US')}</Text>
           <Text style={styles.pointsUnit}>Pts canjeables</Text>
         </View>
         <View style={styles.pointsButton}>
@@ -51,8 +68,12 @@ export function VolunteerHomeScreen() {
           <Text style={styles.campLabel}>✓  CAMPAMENTOS Y CONVIVENCIAS</Text>
           <Tag>En camino</Tag>
         </View>
-        <Text style={styles.campPoints}>1,120 / 1,000 pts</Text>
-        <ProgressBar progress={85} />
+        <Text style={styles.campPoints}>
+          {volunteerDemo.campPoints.toLocaleString('en-US')} / {volunteerDemo.campGoal.toLocaleString('en-US')} pts
+        </Text>
+        <ProgressBar
+          progress={(volunteerDemo.campPoints / volunteerDemo.campGoal) * 100}
+        />
         <Text style={styles.campHint}>¡Ya puedes apartar tu lugar para el próximo campamento!</Text>
       </Panel>
 
@@ -62,13 +83,18 @@ export function VolunteerHomeScreen() {
         onAction={() => router.replace('/volunteer/activities')}
       />
       <Panel style={styles.eventCard}>
-        <Tag>ACOPIO · +80 pts</Tag>
-        <Text style={styles.eventTitle}>Un sábado para compartir</Text>
-        <Text style={styles.eventDetail}>◷  14 nov · 09:00–13:00</Text>
-        <Text style={styles.eventDetail}>⌖  Centro Iskali · San Martín Texmelucan</Text>
+        <Tag>{featuredActivity.tag} · +{featuredActivity.points} pts</Tag>
+        <Text style={styles.eventTitle}>{featuredActivity.title}</Text>
+        <Text style={styles.eventDetail}>◷  {featuredActivity.day} nov · {featuredActivity.time}</Text>
+        <Text style={styles.eventDetail}>⌖  {featuredActivity.place}</Text>
         <PrimaryButton
           title="Ver actividad y confirmar"
-          onPress={() => router.replace('/volunteer/activities')}
+          onPress={() =>
+            router.push({
+              pathname: '/volunteer/activity/[activityId]',
+              params: { activityId: featuredActivity.id },
+            })
+          }
         />
       </Panel>
       <Text style={styles.footnote}>Cada hora cuenta. Gracias por ser parte de Iskali.</Text>
@@ -84,7 +110,7 @@ export function VolunteerQrScreen() {
           <Text style={styles.qrStripeText}>✿  VOLUNTARIADO</Text>
           <Text style={styles.qrStripeMark}>ISKALI</Text>
         </View>
-        <Text style={styles.qrName}>MARIANA LÓPEZ</Text>
+        <Text style={styles.qrName}>{volunteerDemo.fullName.toUpperCase()}</Text>
         <Tag>Identidad verificada</Tag>
         <Image
           source={require('@/assets/images/codigo_qr.jpg')}
@@ -92,7 +118,7 @@ export function VolunteerQrScreen() {
           style={styles.qrImage}
           accessibilityLabel="Código QR de asistencia de Mariana López"
         />
-        <Text style={styles.qrCode}>582 194</Text>
+        <Text style={styles.qrCode}>{volunteerDemo.qrCode}</Text>
         <Text style={styles.qrCaption}>Código alternativo de un solo uso</Text>
       </Panel>
       <Panel style={styles.activeEvent}>
@@ -102,7 +128,7 @@ export function VolunteerQrScreen() {
           <Tag>VÁLIDO</Tag>
         </View>
         <Text style={styles.eventDetail}>QR válido para el pase de asistencia de hoy.</Text>
-        <Text style={styles.qrTime}>18:30 · Hoy</Text>
+        <Text style={styles.qrTime}>{volunteerDemo.qrValidUntil}</Text>
       </Panel>
       <Text style={styles.footnote}>
         Código de muestra. La credencial real se conectará al integrar el servicio de asistencia.
@@ -111,12 +137,6 @@ export function VolunteerQrScreen() {
   );
 }
 
-const activities = [
-  { day: '05', month: 'NOV', title: 'Entrega de material escolar', place: 'Tlaxcala', points: '+10 pts', type: 'Comunidad' },
-  { day: '12', month: 'NOV', title: 'Jornada médica gratuita', place: 'San Martín', points: '+15 pts', type: 'Salud' },
-  { day: '19', month: 'NOV', title: 'Campaña de ropa de abrigo', place: 'Tlaxcala', points: '+10 pts', type: 'Comunidad' },
-];
-
 export function VolunteerActivitiesScreen() {
   const [filter, setFilter] = useState('Todas');
   const filters = ['Todas', 'San Martín', 'Tlaxcala'];
@@ -124,15 +144,18 @@ export function VolunteerActivitiesScreen() {
   return (
     <AppFrame role="volunteer" activeTab="activities" title="Actividades" subtitle="NOVIEMBRE 2026">
       <Panel style={styles.featuredActivity}>
-        <Tag>ACOPIO · +80 pts</Tag>
-        <Text style={styles.eventTitle}>Un sábado para compartir</Text>
-        <Text style={styles.eventDetail}>◷  14 nov · 09:00–13:00</Text>
-        <Text style={styles.eventDetail}>⌖  Centro Iskali · San Martín Texmelucan</Text>
+      <Tag>{featuredActivity.tag} · +{featuredActivity.points} pts</Tag>
+      <Text style={styles.eventTitle}>{featuredActivity.title}</Text>
+      <Text style={styles.eventDetail}>◷  {featuredActivity.day} nov · {featuredActivity.time}</Text>
+      <Text style={styles.eventDetail}>⌖  {featuredActivity.place}</Text>
         <PrimaryButton
           title="Ver actividad y confirmar"
-          onPress={() =>
-            Alert.alert('Actividad', 'Te compartiremos los detalles para confirmar tu asistencia.')
-          }
+        onPress={() =>
+          router.push({
+            pathname: '/volunteer/activity/[activityId]',
+            params: { activityId: featuredActivity.id },
+          })
+        }
         />
       </Panel>
 
@@ -150,25 +173,38 @@ export function VolunteerActivitiesScreen() {
       </View>
 
       {activities
-        .filter((activity) => filter === 'Todas' || activity.place === filter)
+        .filter((activity) => filter === 'Todas' || activity.location === filter)
         .map((activity) => (
-          <Panel key={activity.day} style={styles.activityItem}>
-            <View style={styles.dateBlock}>
-              <Text style={styles.dateDay}>{activity.day}</Text>
-              <Text style={styles.dateMonth}>{activity.month}</Text>
-            </View>
-            <View style={styles.activityInfo}>
-              <Text style={styles.activityTitle}>{activity.title}</Text>
-              <Text style={styles.eventDetail}>{activity.place} · 09:00 h</Text>
-            </View>
-            <Text style={styles.activityPoints}>{activity.points}</Text>
-          </Panel>
+          <Pressable
+            key={activity.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Ver ${activity.title}`}
+            onPress={() =>
+              router.push({
+                pathname: '/volunteer/activity/[activityId]',
+                params: { activityId: activity.id },
+              })
+            }>
+            <Panel style={styles.activityItem}>
+              <View style={styles.dateBlock}>
+                <Text style={styles.dateDay}>{activity.day}</Text>
+                <Text style={styles.dateMonth}>{activity.month}</Text>
+              </View>
+              <View style={styles.activityInfo}>
+                <Text style={styles.activityTitle}>{activity.title}</Text>
+                <Text style={styles.eventDetail}>{activity.location} · {activity.time}</Text>
+              </View>
+              <Text style={styles.activityPoints}>+{activity.points}<Text style={styles.eventDetail}> pts</Text></Text>
+            </Panel>
+          </Pressable>
         ))}
     </AppFrame>
   );
 }
 
 export function VolunteerProfileScreen() {
+  const { signOut } = useRole();
+
   return (
     <AppFrame role="volunteer" activeTab="profile" title="Mi perfil">
       <Panel style={styles.profileCard}>
@@ -180,9 +216,9 @@ export function VolunteerProfileScreen() {
 
       <SectionHeading title="Información personal" />
       <Panel>
-        <ProfileDetail label="Correo electrónico" value="mariana.lopez@gmail.com" />
-        <ProfileDetail label="Sede de voluntariado" value="San Martín Texmelucan" />
-        <ProfileDetail label="Horas acumuladas" value="128 horas" />
+        <ProfileDetail label="Correo electrónico" value={volunteerDemo.email} />
+        <ProfileDetail label="Sede de voluntariado" value={volunteerDemo.location} />
+        <ProfileDetail label="Horas acumuladas" value={`${volunteerDemo.hours} horas`} />
       </Panel>
 
       <SectionHeading title="Ajustes" />
@@ -193,16 +229,13 @@ export function VolunteerProfileScreen() {
           detail="Avisos de actividades y comunidad"
           onPress={() => router.push('/volunteer/notifications')}
         />
-        <RowLink icon="▤" title="Términos y privacidad" onPress={() => Alert.alert('Términos y privacidad', 'Consulta las políticas de tu comunidad Iskali.')} />
         <RowLink
           icon="⇥"
           title="Cerrar sesión"
-          onPress={() =>
-            Alert.alert('Cerrar sesión', '¿Quieres salir de tu cuenta?', [
-              { text: 'Cancelar', style: 'cancel' },
-              { text: 'Cerrar sesión', onPress: () => router.replace('/') },
-            ])
-          }
+          onPress={() => {
+            signOut();
+            router.replace('/');
+          }}
         />
       </Panel>
     </AppFrame>
@@ -210,38 +243,43 @@ export function VolunteerProfileScreen() {
 }
 
 export function VolunteerStoreScreen() {
-  const rewards = [
-    { title: 'Termo Iskali', detail: 'Acero reutilizable · 500 ml', points: '650 pts', icon: '♧' },
-    { title: 'Playera del colectivo', detail: 'Tallas CH a XG · Unisex', points: '900 pts', icon: '✿' },
-    { title: 'Libreta de ideas', detail: 'Papel reciclado · tamaño A5', points: '350 pts', icon: '▤' },
-  ];
+  const { points, inventory } = useVolunteerData();
 
   return (
     <AppFrame role="volunteer" activeTab="home" title="Tienda canjeable" subtitle="Reconocimientos por tu compromiso">
       <View style={styles.storeBalance}>
         <Text style={styles.storeBalanceLabel}>✿  BOLSA DE CANJE LIBRE</Text>
-        <Text style={styles.storeBalanceValue}>150 pts</Text>
+        <Text style={styles.storeBalanceValue}>{points.toLocaleString('en-US')} pts</Text>
         <Text style={styles.storeBalanceHint}>Elige el reconocimiento que más te guste.</Text>
       </View>
       <SectionHeading title="Elige tu próximo reconocimiento" />
       {rewards.map((reward) => (
-        <Panel key={reward.title} style={styles.rewardCard}>
-          <View style={styles.rewardIcon}>
-            <Text style={styles.rewardIconText}>{reward.icon}</Text>
-          </View>
-          <View style={styles.rewardDetails}>
-            <Text style={styles.activityTitle}>{reward.title}</Text>
-            <Text style={styles.eventDetail}>{reward.detail}</Text>
-            <Text style={styles.activityPoints}>{reward.points} · disponibles</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Canjear ${reward.title}`}
-            onPress={() => Alert.alert('Canje', 'La solicitud de canje estará disponible próximamente.')}
-            style={styles.rewardArrow}>
-            <Text style={styles.rewardArrowText}>›</Text>
-          </Pressable>
-        </Panel>
+        <Pressable
+          key={reward.id}
+          accessibilityRole="button"
+          accessibilityLabel={`Ver ${reward.title}`}
+          onPress={() =>
+            router.push({
+              pathname: '/volunteer/product/[productId]',
+              params: { productId: reward.id },
+            })
+          }>
+          <Panel style={styles.rewardCard}>
+            <Image source={reward.image} contentFit="contain" style={styles.rewardImage} />
+            <View style={styles.rewardDetails}>
+              <Text style={styles.activityTitle}>{reward.title}</Text>
+              <Text style={styles.eventDetail}>{reward.detail}</Text>
+              <Text style={styles.activityPoints}>
+                {reward.points} pts · {inventory[reward.id] ?? 0} disponibles
+              </Text>
+            </View>
+            <Text
+              accessibilityLabel={`Canjear ${reward.title}`}
+              style={styles.rewardArrowText}>
+              ›
+            </Text>
+          </Panel>
+        </Pressable>
       ))}
     </AppFrame>
   );
@@ -600,6 +638,12 @@ const styles = StyleSheet.create({
   rewardIconText: {
     color: Iskali.forest,
     fontSize: 18,
+  },
+  rewardImage: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: Iskali.greenLight,
   },
   rewardDetails: {
     flex: 1,

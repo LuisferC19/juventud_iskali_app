@@ -34,7 +34,15 @@
         }
       ],
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Juventud Iskali necesita acceder a tus fotos para adjuntar evidencias.",
+          "cameraPermission": "Juventud Iskali necesita acceder a tu cámara para tomar evidencias.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -14,8 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Iskali } from '@/constants/iskali-theme';
+import type { AppRole } from '@/context/role-context';
 
-export type AppRole = 'volunteer' | 'coordination';
 export type TabKey = 'home' | 'qr' | 'activities' | 'profile' | 'scan' | 'evidence';
 
 type FrameProps = PropsWithChildren<{
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
   },
   panel: {
     backgroundColor: Iskali.surface,
-    borderRadius: 17,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: Iskali.border,
     padding: 16,
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Iskali.border,
     borderRadius: 11,
-    backgroundColor: Iskali.surface,
+    backgroundColor: Iskali.greenLight,
     paddingHorizontal: 12,
   },
   inputIcon: {
