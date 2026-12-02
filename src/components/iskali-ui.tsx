@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Iskali } from '@/constants/iskali-theme';
-import type { AppRole } from '@/context/role-context';
+import type { AppRole } from '@/context/auth-context';
 
 export type TabKey = 'home' | 'qr' | 'activities' | 'profile' | 'scan' | 'evidence';
 

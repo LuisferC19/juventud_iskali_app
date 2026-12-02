@@ -2,23 +2,23 @@ import { Stack } from 'expo-router';
 
 import { Iskali } from '@/constants/iskali-theme';
 import { CoordinationProvider } from '@/context/coordination-context';
-import { RoleProvider, useRole } from '@/context/role-context';
+import { AuthProvider, useAuth } from '@/context/auth-context';
 import { VolunteerProvider } from '@/context/volunteer-context';
 
 export default function RootLayout() {
   return (
-    <RoleProvider>
+    <AuthProvider>
       <VolunteerProvider>
         <CoordinationProvider>
           <RootNavigator />
         </CoordinationProvider>
       </VolunteerProvider>
-    </RoleProvider>
+    </AuthProvider>
   );
 }
 
 function RootNavigator() {
-  const { role } = useRole();
+  const { role } = useAuth();
   const homeRoute =
     role === 'coordination'
       ? '/coordination/home'

@@ -9,9 +9,24 @@ npm install
 npx expo start
 ```
 
-La aplicación usa Expo Router y sus vistas están en `src/app/`. El punto de entrada muestra el
-acceso normal; el ingreso de demostración abre la experiencia de voluntariado. Las rutas de
-coordinación están disponibles para revisión mediante `/coordination/home`.
+La aplicación usa Expo Router y sus vistas están en `src/app/`.
+
+## Conexión con Laravel
+
+Configura `EXPO_PUBLIC_ISKALI_API_URL` en `.env.local` con la URL accesible de la API. El valor
+local de desarrollo está en `.env.local`; para otro equipo o dispositivo, usa la IP LAN del equipo
+que ejecuta Laragon en lugar del dominio `.test`. No incluyas contraseñas ni claves en esta URL.
+
+En `C:\laragon\www\JuventudIskaliLaravel`, instala las dependencias y aplica las migraciones:
+
+```powershell
+composer install
+php artisan migrate
+```
+
+La API ofrece `POST /api/login`, `GET /api/me` y `DELETE /api/logout`, además del listado y CRUD
+protegido de actividades en `/api/activities`. Los tokens de Android/iOS se guardan en SecureStore;
+en web solo permanecen en memoria y será necesario iniciar sesión después de recargar la página.
 
 ## Vistas incluidas
 
@@ -21,8 +36,6 @@ coordinación están disponibles para revisión mediante `/coordination/home`.
 
 ## Estado de integración
 
-Las pantallas usan contenido de demostración y los recursos de `assets/images/`. El acceso no
-valida cuentas; la recuperación acepta el código de demostración `123456` y no cambia credenciales
-reales. La lectura de QR, carga de fotografías, guardado de cambios y canjes requieren integrar
-servicios y almacenamiento antes de usarse en producción. El estado de lectura de notificaciones
-solo se mantiene mientras la pantalla está abierta.
+El inicio de sesión usa las cuentas activas de las tablas `usuarios` y `roles`. Las pantallas que
+aún no tienen endpoints conectados conservan datos de demostración; esto incluye el canje de
+premios, las evidencias y el pase de lista.

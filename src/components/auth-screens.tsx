@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
-import { useRole, type AppRole } from '@/context/role-context';
+import { useAuth } from '@/context/auth-context';
+import { login } from '@/services/auth';
 import {
   AuthFrame,
   BrandLogo,
@@ -23,38 +24,39 @@ function AuthBrand({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 export function LoginScreen() {
-  const { signIn } = useRole();
-  const [selectedRole, setSelectedRole] = useState<AppRole>('volunteer');
+  const { signIn } = useAuth();
+  const [correo, setCorreo] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function continueToApp() {
-    signIn(selectedRole);
-    router.replace(selectedRole === 'volunteer' ? '/volunteer/home' : '/coordination/home');
+  async function continueToApp() {
+    setIsSubmitting(true);
+    try {
+      const user = await login(correo, password);
+
+      if (!user) {
+        setError('Correo o contraseña incorrectos.');
+        return;
+      }
+
+      setError('');
+      signIn(user);
+      router.replace(user.role === 'volunteer' ? '/volunteer/home' : '/coordination/home');
+    } catch (loginError: unknown) {
+      setError(
+        loginError instanceof Error
+          ? loginError.message
+          : 'No se pudo iniciar sesión. Intenta de nuevo.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <AuthFrame>
       <AuthBrand title="Bienvenido" subtitle="Tu tiempo transforma vidas." />
-
-      <View style={styles.roleSelector}>
-        {([
-          ['volunteer', 'Voluntario'],
-          ['coordination', 'Coordinadora'],
-        ] as const).map(([role, label]) => {
-          const selected = role === selectedRole;
-          return (
-            <Pressable
-              key={role}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              onPress={() => setSelectedRole(role)}
-              style={[styles.roleOption, selected && styles.roleOptionSelected]}>
-              <Text style={[styles.roleOptionText, selected && styles.roleOptionTextSelected]}>
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
 
       <Field
         label="Correo electrónico"
@@ -63,6 +65,11 @@ export function LoginScreen() {
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
+        value={correo}
+        onChangeText={(value) => {
+          setCorreo(value);
+          setError('');
+        }}
       />
       <Field
         label="Contraseña"
@@ -70,12 +77,21 @@ export function LoginScreen() {
         placeholder="Ingresa tu contraseña"
         secureTextEntry
         autoComplete="current-password"
+        value={password}
+        onChangeText={(value) => {
+          setPassword(value);
+          setError('');
+        }}
       />
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <TextButton title="¿Olvidaste tu contraseña?" onPress={() => router.push('/forgot-password')} />
-      <PrimaryButton title="Iniciar sesión" onPress={continueToApp} />
+      <PrimaryButton
+        title="Iniciar sesión"
+        onPress={continueToApp}
+        disabled={isSubmitting}
+      />
 
       <View style={styles.helpText}>
-        <Text style={styles.helper}>Modo de demostración: el acceso no valida una cuenta.</Text>
         <Text style={styles.helper}>¿Necesitas ayuda para ingresar?</Text>
         <Pressable
           accessibilityRole="button"
@@ -274,31 +290,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginBottom: 8,
-  },
-  roleSelector: {
-    flexDirection: 'row',
-    gap: 4,
-    padding: 4,
-    borderRadius: 14,
-    backgroundColor: Iskali.greenLight,
-  },
-  roleOption: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 11,
-  },
-  roleOptionSelected: {
-    backgroundColor: Iskali.forest,
-  },
-  roleOptionText: {
-    color: Iskali.muted,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  roleOptionTextSelected: {
-    color: '#FFFFFF',
   },
   authTitle: {
     color: Iskali.text,

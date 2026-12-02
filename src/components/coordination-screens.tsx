@@ -1,13 +1,14 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
 import { useCoordinationData } from '@/context/coordination-context';
-import { useRole } from '@/context/role-context';
+import { useAuth } from '@/context/auth-context';
 import { attendanceVolunteers, coordinationDemo } from '@/data/coordination';
+import { listar, type Actividad } from '@/services/actividades';
 import {
   AppFrame,
   Avatar,
@@ -22,6 +23,37 @@ import {
 
 export function CoordinationHomeScreen() {
   const { registeredCount, pendingReviews } = useCoordinationData();
+  const [nextActivity, setNextActivity] = useState<Actividad | null>(null);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    listar()
+      .then((items) => {
+        if (active) {
+          setNextActivity(items[0] ?? null);
+          setActivityError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setActivityError(
+            error instanceof Error ? error.message : 'No se pudieron cargar las actividades.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setActivityLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AppFrame
@@ -44,17 +76,35 @@ export function CoordinationHomeScreen() {
       <Panel style={styles.todayCard}>
         <View style={styles.todayHeader}>
           <Tag>EN CURSO</Tag>
-          <Text style={styles.todayDate}>06 NOV · 10:00 H</Text>
+          <Text style={styles.todayDate}>
+            {nextActivity
+              ? `${formatActivityDate(nextActivity.date)} · ${nextActivity.time}`
+              : activityLoading
+                ? 'Cargando…'
+                : 'Sin actividades'}
+          </Text>
         </View>
-        <Text style={styles.todayTitle}>{coordinationDemo.event.title}</Text>
+        <Text style={styles.todayTitle}>
+          {nextActivity ? nextActivity.title : activityError || 'No hay actividades registradas.'}
+        </Text>
+        {nextActivity ? (
+          <Text style={styles.bodyText}>
+            {nextActivity.location} · {nextActivity.place}
+          </Text>
+        ) : null}
         <Text style={styles.bodyText}>
-          {registeredCount} de {coordinationDemo.event.expectedVolunteers} voluntarios registrados
+          {registeredCount} de {nextActivity?.capacity ?? coordinationDemo.event.expectedVolunteers} voluntarios registrados
         </Text>
         <PrimaryButton
           title="Abrir pase de lista"
           onPress={() => router.replace('/coordination/scan')}
         />
       </Panel>
+
+      <PrimaryButton
+        title="Gestionar actividades"
+        onPress={() => router.push('./activities')}
+      />
 
       <SectionHeading
         title="Pendientes de revisión"
@@ -296,7 +346,7 @@ export function CoordinationReviewsScreen() {
 }
 
 export function CoordinationProfileScreen() {
-  const { signOut } = useRole();
+  const { signOut } = useAuth();
 
   return (
     <AppFrame role="coordination" activeTab="profile" title="Mi perfil">
@@ -333,9 +383,19 @@ export function CoordinationProfileScreen() {
         <RowLink
           icon="⇥"
           title="Cerrar sesión"
-          onPress={() => {
-            signOut();
-            router.replace('/');
+          onPress={async () => {
+            try {
+              await signOut();
+            } catch (logoutError: unknown) {
+              Alert.alert(
+                'Sesión cerrada en este dispositivo',
+                logoutError instanceof Error
+                  ? `No se pudo revocar el token en el servidor: ${logoutError.message}`
+                  : 'No se pudo revocar el token en el servidor.',
+              );
+            } finally {
+              router.replace('/');
+            }
           }}
         />
       </Panel>
@@ -424,6 +484,11 @@ export function CoordinationNotificationsScreen() {
       ))}
     </AppFrame>
   );
+}
+
+function formatActivityDate(date: string) {
+  const [year, month, day] = date.split('-');
+  return year && month && day ? `${day}/${month}/${year}` : date;
 }
 
 const styles = StyleSheet.create({

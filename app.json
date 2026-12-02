@@ -42,7 +42,8 @@
           "cameraPermission": "Juventud Iskali necesita acceder a tu cámara para tomar evidencias.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

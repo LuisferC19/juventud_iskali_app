@@ -1,24 +1,66 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
 import { useVolunteerData } from '@/context/volunteer-context';
-import { activities, featuredActivity } from '@/data/volunteer';
+import { listar, type Actividad } from '@/services/actividades';
 import { AppFrame, Panel, PrimaryButton, Tag, TextButton } from '@/components/iskali-ui';
-
-const allActivities = [featuredActivity, ...activities];
 
 export function VolunteerActivityDetailScreen() {
   const { activityId } = useLocalSearchParams<{ activityId: string }>();
   const { attendance, toggleAttendance } = useVolunteerData();
-  const activity = allActivities.find((item) => item.id === activityId);
+  const [activity, setActivity] = useState<Actividad | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    listar()
+      .then((items) => {
+        if (active) {
+          setActivity(items.find((item) => item.id === activityId) ?? null);
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'No se pudo cargar la actividad.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activityId]);
+
+  if (isLoading) {
+    return (
+      <AppFrame role="volunteer" activeTab="activities" title="Cargando actividad">
+        <Panel>
+          <Text style={styles.bodyText}>Cargando los detalles…</Text>
+        </Panel>
+      </AppFrame>
+    );
+  }
 
   if (!activity) {
     return (
       <AppFrame role="volunteer" activeTab="activities" title="Actividad no encontrada">
         <TextButton title="← Actividades" onPress={() => router.back()} />
         <Panel>
-          <Text style={styles.bodyText}>No encontramos esta actividad. Vuelve a la lista para elegir otra.</Text>
+          <Text style={styles.bodyText}>
+            {error || 'No encontramos esta actividad. Vuelve a la lista para elegir otra.'}
+          </Text>
           <PrimaryButton title="Ver actividades" onPress={() => router.replace('/volunteer/activities')} />
         </Panel>
       </AppFrame>
@@ -33,7 +75,7 @@ export function VolunteerActivityDetailScreen() {
 
       <Panel>
         <View style={styles.activityMeta}>
-          <Tag>{activity.tag} · +{activity.points} pts</Tag>
+          <Tag>{activity.type} · +{activity.points} pts</Tag>
           <Text style={styles.bodyText}>{activity.date}</Text>
         </View>
         <Text style={styles.detailText}>⌖  {activity.place}</Text>

@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
-import { useRole } from '@/context/role-context';
+import { useAuth } from '@/context/auth-context';
 import { useVolunteerData } from '@/context/volunteer-context';
-import { activities, featuredActivity, rewards, volunteerDemo } from '@/data/volunteer';
+import { rewards, volunteerDemo } from '@/data/volunteer';
+import { listar, type Actividad } from '@/services/actividades';
 import {
   AppFrame,
   Avatar,
@@ -21,6 +22,37 @@ import {
 
 export function VolunteerHomeScreen() {
   const { points } = useVolunteerData();
+  const [nextActivity, setNextActivity] = useState<Actividad | null>(null);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    listar()
+      .then((items) => {
+        if (active) {
+          setNextActivity(items[0] ?? null);
+          setActivityError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setActivityError(
+            error instanceof Error ? error.message : 'No se pudieron cargar las actividades.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setActivityLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AppFrame
@@ -82,21 +114,31 @@ export function VolunteerHomeScreen() {
         action="Ver todas"
         onAction={() => router.replace('/volunteer/activities')}
       />
-      <Panel style={styles.eventCard}>
-        <Tag>{featuredActivity.tag} · +{featuredActivity.points} pts</Tag>
-        <Text style={styles.eventTitle}>{featuredActivity.title}</Text>
-        <Text style={styles.eventDetail}>◷  {featuredActivity.day} nov · {featuredActivity.time}</Text>
-        <Text style={styles.eventDetail}>⌖  {featuredActivity.place}</Text>
-        <PrimaryButton
-          title="Ver actividad y confirmar"
-          onPress={() =>
-            router.push({
-              pathname: '/volunteer/activity/[activityId]',
-              params: { activityId: featuredActivity.id },
-            })
-          }
-        />
-      </Panel>
+      {nextActivity ? (
+        <Panel style={styles.eventCard}>
+          <Tag>{nextActivity.type} · +{nextActivity.points} pts</Tag>
+          <Text style={styles.eventTitle}>{nextActivity.title}</Text>
+          <Text style={styles.eventDetail}>
+            ◷  {formatActivityDate(nextActivity.date)} · {nextActivity.time}
+          </Text>
+          <Text style={styles.eventDetail}>⌖  {nextActivity.place}</Text>
+          <PrimaryButton
+            title="Ver actividad y confirmar"
+            onPress={() =>
+              router.push({
+                pathname: '/volunteer/activity/[activityId]',
+                params: { activityId: nextActivity.id },
+              })
+            }
+          />
+        </Panel>
+      ) : (
+        <Panel style={styles.eventCard}>
+          <Text style={styles.eventDetail}>
+            {activityLoading ? 'Cargando actividades…' : activityError || 'No hay actividades registradas.'}
+          </Text>
+        </Panel>
+      )}
       <Text style={styles.footnote}>Cada hora cuenta. Gracias por ser parte de Iskali.</Text>
     </AppFrame>
   );
@@ -140,25 +182,50 @@ export function VolunteerQrScreen() {
 export function VolunteerActivitiesScreen() {
   const [filter, setFilter] = useState('Todas');
   const filters = ['Todas', 'San Martín', 'Tlaxcala'];
+  const [activityList, setActivityList] = useState<Actividad[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    listar()
+      .then((items) => {
+        if (active) {
+          setActivityList(items);
+          setError('');
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'No se pudieron cargar las actividades.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+  const filteredActivities = activityList.filter(
+    (activity) => filter === 'Todas' || activity.location === filter,
+  );
+  const [featuredActivity, ...otherActivities] = filteredActivities;
 
   return (
-    <AppFrame role="volunteer" activeTab="activities" title="Actividades" subtitle="NOVIEMBRE 2026">
-      <Panel style={styles.featuredActivity}>
-      <Tag>{featuredActivity.tag} · +{featuredActivity.points} pts</Tag>
-      <Text style={styles.eventTitle}>{featuredActivity.title}</Text>
-      <Text style={styles.eventDetail}>◷  {featuredActivity.day} nov · {featuredActivity.time}</Text>
-      <Text style={styles.eventDetail}>⌖  {featuredActivity.place}</Text>
-        <PrimaryButton
-          title="Ver actividad y confirmar"
-        onPress={() =>
-          router.push({
-            pathname: '/volunteer/activity/[activityId]',
-            params: { activityId: featuredActivity.id },
-          })
-        }
-        />
-      </Panel>
-
+    <AppFrame
+      role="volunteer"
+      activeTab="activities"
+      title="Actividades"
+      subtitle="Encuentra tu próxima oportunidad para participar.">
       <View style={styles.filterRow}>
         {filters.map((item) => (
           <Pressable
@@ -172,38 +239,93 @@ export function VolunteerActivitiesScreen() {
         ))}
       </View>
 
-      {activities
-        .filter((activity) => filter === 'Todas' || activity.location === filter)
-        .map((activity) => (
-          <Pressable
-            key={activity.id}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver ${activity.title}`}
-            onPress={() =>
-              router.push({
-                pathname: '/volunteer/activity/[activityId]',
-                params: { activityId: activity.id },
-              })
-            }>
-            <Panel style={styles.activityItem}>
-              <View style={styles.dateBlock}>
-                <Text style={styles.dateDay}>{activity.day}</Text>
-                <Text style={styles.dateMonth}>{activity.month}</Text>
-              </View>
-              <View style={styles.activityInfo}>
-                <Text style={styles.activityTitle}>{activity.title}</Text>
-                <Text style={styles.eventDetail}>{activity.location} · {activity.time}</Text>
-              </View>
-              <Text style={styles.activityPoints}>+{activity.points}<Text style={styles.eventDetail}> pts</Text></Text>
-            </Panel>
-          </Pressable>
-        ))}
+      {isLoading ? (
+        <Panel>
+          <Text style={styles.activityStatus}>Cargando actividades…</Text>
+        </Panel>
+      ) : error ? (
+        <Panel>
+          <Text style={styles.activityError}>{error}</Text>
+        </Panel>
+      ) : featuredActivity ? (
+        <>
+          <Panel style={styles.featuredActivity}>
+            <Tag>{featuredActivity.type} · +{featuredActivity.points} pts</Tag>
+            <Text style={styles.eventTitle}>{featuredActivity.title}</Text>
+            <Text style={styles.eventDetail}>
+              ◷  {formatActivityDate(featuredActivity.date)} · {featuredActivity.time}
+            </Text>
+            <Text style={styles.eventDetail}>
+              ⌖  {featuredActivity.location} · {featuredActivity.place}
+            </Text>
+            <PrimaryButton
+              title="Ver actividad y confirmar"
+              onPress={() =>
+                router.push({
+                  pathname: '/volunteer/activity/[activityId]',
+                  params: { activityId: featuredActivity.id },
+                })
+              }
+            />
+          </Panel>
+
+          {otherActivities.map((activity) => {
+            const dateParts = getActivityDateParts(activity.date);
+            return (
+              <Pressable
+                key={activity.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Ver ${activity.title}`}
+                onPress={() =>
+                  router.push({
+                    pathname: '/volunteer/activity/[activityId]',
+                    params: { activityId: activity.id },
+                  })
+                }>
+                <Panel style={styles.activityItem}>
+                  <View style={styles.dateBlock}>
+                    <Text style={styles.dateDay}>{dateParts.day}</Text>
+                    <Text style={styles.dateMonth}>{dateParts.month}</Text>
+                  </View>
+                  <View style={styles.activityInfo}>
+                    <Text style={styles.activityTitle}>{activity.title}</Text>
+                    <Text style={styles.eventDetail}>
+                      {activity.type} · {activity.location} · {formatActivityDate(activity.date)} · {activity.time}
+                    </Text>
+                  </View>
+                  <Text style={styles.activityPoints}>
+                    +{activity.points}<Text style={styles.eventDetail}> pts</Text>
+                  </Text>
+                </Panel>
+              </Pressable>
+            );
+          })}
+        </>
+      ) : (
+        <Panel>
+          <Text style={styles.activityStatus}>No hay actividades para esta sede.</Text>
+        </Panel>
+      )}
     </AppFrame>
   );
 }
 
+function formatActivityDate(date: string) {
+  const [year, month, day] = date.split('-');
+  return year && month && day ? `${day}/${month}/${year}` : date;
+}
+
+function getActivityDateParts(date: string) {
+  const [, month, day] = date.split('-');
+  const months = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  return {
+    day: day ?? date,
+    month: month ? months[Number(month) - 1] ?? '' : '',
+  };
+}
+
 export function VolunteerProfileScreen() {
-  const { signOut } = useRole();
+  const { signOut } = useAuth();
 
   return (
     <AppFrame role="volunteer" activeTab="profile" title="Mi perfil">
@@ -232,9 +354,19 @@ export function VolunteerProfileScreen() {
         <RowLink
           icon="⇥"
           title="Cerrar sesión"
-          onPress={() => {
-            signOut();
-            router.replace('/');
+          onPress={async () => {
+            try {
+              await signOut();
+            } catch (logoutError: unknown) {
+              Alert.alert(
+                'Sesión cerrada en este dispositivo',
+                logoutError instanceof Error
+                  ? `No se pudo revocar el token en el servidor: ${logoutError.message}`
+                  : 'No se pudo revocar el token en el servidor.',
+              );
+            } finally {
+              router.replace('/');
+            }
           }}
         />
       </Panel>
@@ -568,6 +700,16 @@ const styles = StyleSheet.create({
     color: Iskali.forest,
     fontSize: 10,
     fontWeight: '700',
+  },
+  activityStatus: {
+    color: Iskali.muted,
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  activityError: {
+    color: '#A1352B',
+    fontSize: 12,
+    lineHeight: 18,
   },
   profileCard: {
     alignItems: 'center',
