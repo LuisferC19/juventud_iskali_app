@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -7,7 +7,12 @@ import { Iskali } from '@/constants/iskali-theme';
 import { useAuth } from '@/context/auth-context';
 import { useVolunteerData } from '@/context/volunteer-context';
 import { rewards, volunteerDemo } from '@/data/volunteer';
-import { listar, type Actividad } from '@/services/actividades';
+import {
+  emitirCredencial,
+  listarParaVoluntario,
+  type Actividad,
+  type CredencialActividad,
+} from '@/services/actividades';
 import {
   AppFrame,
   Avatar,
@@ -29,7 +34,7 @@ export function VolunteerHomeScreen() {
   useEffect(() => {
     let active = true;
 
-    listar()
+    listarParaVoluntario()
       .then((items) => {
         if (active) {
           setNextActivity(items[0] ?? null);
@@ -123,7 +128,7 @@ export function VolunteerHomeScreen() {
           </Text>
           <Text style={styles.eventDetail}>⌖  {nextActivity.place}</Text>
           <PrimaryButton
-            title="Ver actividad y confirmar"
+            title="Ver actividad e inscribirme"
             onPress={() =>
               router.push({
                 pathname: '/volunteer/activity/[activityId]',
@@ -145,36 +150,198 @@ export function VolunteerHomeScreen() {
 }
 
 export function VolunteerQrScreen() {
+  const { activityId } = useLocalSearchParams<{ activityId?: string }>();
+  const [activities, setActivities] = useState<Actividad[]>([]);
+  const [selectedActivityId, setSelectedActivityId] = useState('');
+  const [loadedRouteActivityId, setLoadedRouteActivityId] = useState<string | undefined>();
+  const [credential, setCredential] = useState<{
+    activityId: string;
+    value: CredencialActividad;
+  } | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isIssuing, setIsIssuing] = useState(false);
+  const [error, setError] = useState('');
+  const selectedActivity = loadedRouteActivityId === activityId
+    ? activities.find((activity) => activity.id === selectedActivityId) ?? null
+    : null;
+  const displayedCredential =
+    credential && credential.activityId === selectedActivity?.id ? credential.value : null;
+
+  useEffect(() => {
+    let active = true;
+
+    listarParaVoluntario()
+      .then((items) => {
+        if (!active) {
+          return;
+        }
+
+        const registeredActivities = items.filter((activity) => activity.registered);
+        setActivities(registeredActivities);
+        setSelectedActivityId((currentId) => {
+          const routeActivity = registeredActivities.find((activity) => activity.id === activityId);
+          const currentActivity = registeredActivities.find((activity) => activity.id === currentId);
+          return routeActivity?.id ?? currentActivity?.id ?? registeredActivities[0]?.id ?? '';
+        });
+        setLoadedRouteActivityId(activityId);
+        setError('');
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'No se pudieron cargar tus actividades inscritas.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activityId]);
+
+  async function requestCredential() {
+    if (
+      !selectedActivity
+      || selectedActivity.attendanceRegistered
+      || isIssuing
+    ) {
+      return;
+    }
+
+    setIsIssuing(true);
+    setError('');
+    try {
+      const value = await emitirCredencial(selectedActivity.id);
+      setCredential({ activityId: selectedActivity.id, value });
+    } catch (requestError: unknown) {
+      setCredential(null);
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'No se pudo generar tu credencial de asistencia.',
+      );
+    } finally {
+      setIsIssuing(false);
+    }
+  }
+
   return (
-    <AppFrame role="volunteer" activeTab="qr" title="Mi QR de asistencia" subtitle="Tu credencial digital">
-      <Panel style={styles.qrCard}>
-        <View style={styles.qrStripe}>
-          <Text style={styles.qrStripeText}>✿  VOLUNTARIADO</Text>
-          <Text style={styles.qrStripeMark}>ISKALI</Text>
-        </View>
-        <Text style={styles.qrName}>{volunteerDemo.fullName.toUpperCase()}</Text>
-        <Tag>Identidad verificada</Tag>
-        <Image
-          source={require('@/assets/images/codigo_qr.jpg')}
-          contentFit="contain"
-          style={styles.qrImage}
-          accessibilityLabel="Código QR de asistencia de Mariana López"
-        />
-        <Text style={styles.qrCode}>{volunteerDemo.qrCode}</Text>
-        <Text style={styles.qrCaption}>Código alternativo de un solo uso</Text>
-      </Panel>
-      <Panel style={styles.activeEvent}>
-        <View style={styles.activeEventRow}>
-          <View style={styles.statusDot} />
-          <Text style={styles.activeEventTitle}>Actividad en curso</Text>
-          <Tag>VÁLIDO</Tag>
-        </View>
-        <Text style={styles.eventDetail}>QR válido para el pase de asistencia de hoy.</Text>
-        <Text style={styles.qrTime}>{volunteerDemo.qrValidUntil}</Text>
-      </Panel>
-      <Text style={styles.footnote}>
-        Código de muestra. La credencial real se conectará al integrar el servicio de asistencia.
-      </Text>
+    <AppFrame
+      role="volunteer"
+      activeTab="qr"
+      title="Mi QR de asistencia"
+      subtitle="Credencial temporal para actividades inscritas">
+      {isLoading ? (
+        <Panel>
+          <Text style={styles.activityStatus}>Cargando tus actividades…</Text>
+        </Panel>
+      ) : activities.length === 0 ? (
+        <Panel>
+          <Text style={styles.activityStatus}>
+            {error || 'Aún no tienes actividades con inscripción activa.'}
+          </Text>
+          <PrimaryButton
+            title="Ver actividades"
+            onPress={() => router.replace('/volunteer/activities')}
+          />
+        </Panel>
+      ) : (
+        <>
+          <SectionHeading title="Actividad" />
+          {activities.map((activity) => (
+            <Pressable
+              key={activity.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedActivityId === activity.id }}
+              onPress={() => {
+                if (selectedActivityId !== activity.id) {
+                  setSelectedActivityId(activity.id);
+                  setCredential(null);
+                  setError('');
+                }
+              }}>
+              <Panel
+                style={
+                  selectedActivityId === activity.id
+                    ? styles.qrActivityOptionSelected
+                    : styles.qrActivityOption
+                }>
+                <Text style={styles.qrActivityTitle}>{activity.title}</Text>
+                <Text style={styles.qrActivityDetail}>
+                  {formatActivityDate(activity.date)} · {activity.time} · {activity.location}
+                </Text>
+              </Panel>
+            </Pressable>
+          ))}
+
+          {error ? <Text style={styles.activityError}>{error}</Text> : null}
+          {selectedActivity?.attendanceRegistered ? (
+            <Panel style={styles.activeEvent}>
+              <Text style={styles.activeEventTitle}>✓ Asistencia registrada</Text>
+              <Text style={styles.eventDetail}>
+                Tu participación en esta actividad ya quedó confirmada.
+              </Text>
+            </Panel>
+          ) : selectedActivity ? (
+            <>
+              <Panel style={styles.activeEvent}>
+                <Text style={styles.activeEventTitle}>
+                  {displayedCredential || selectedActivity.credentialAvailable
+                    ? 'Credencial disponible'
+                    : 'QR aún no disponible'}
+                </Text>
+                <Text style={styles.eventDetail}>
+                  {displayedCredential || selectedActivity.credentialAvailable
+                    ? 'Muestra este código a coordinación para registrar tu asistencia.'
+                    : 'Se habilita 30 minutos antes de iniciar la actividad y vence dos horas después.'}
+                </Text>
+              </Panel>
+              {displayedCredential ? (
+                <Panel style={styles.qrCard}>
+                  <View style={styles.qrStripe}>
+                    <Text style={styles.qrStripeText}>✿  VOLUNTARIADO</Text>
+                    <Text style={styles.qrStripeMark}>ISKALI</Text>
+                  </View>
+                  <Text style={styles.qrName}>{selectedActivity.title}</Text>
+                  <Image
+                    source={{ uri: displayedCredential.qrImage }}
+                    contentFit="contain"
+                    style={styles.qrImage}
+                    accessibilityLabel={`Código QR de asistencia para ${selectedActivity.title}`}
+                  />
+                  <Text style={styles.qrCode}>PIN {displayedCredential.pin}</Text>
+                  <Text style={styles.qrCaption}>
+                    Válido hasta {new Date(displayedCredential.expiresAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </Text>
+                </Panel>
+              ) : null}
+              <PrimaryButton
+                title={
+                  isIssuing
+                    ? 'Generando…'
+                    : displayedCredential
+                      ? 'Actualizar credencial'
+                      : selectedActivity.credentialAvailable
+                        ? 'Generar mi QR'
+                        : 'Verificar disponibilidad'
+                }
+                onPress={requestCredential}
+                disabled={isIssuing}
+              />
+            </>
+          ) : null}
+        </>
+      )}
     </AppFrame>
   );
 }
@@ -189,7 +356,7 @@ export function VolunteerActivitiesScreen() {
   useEffect(() => {
     let active = true;
 
-    listar()
+    listarParaVoluntario()
       .then((items) => {
         if (active) {
           setActivityList(items);
@@ -216,7 +383,10 @@ export function VolunteerActivitiesScreen() {
     };
   }, []);
   const filteredActivities = activityList.filter(
-    (activity) => filter === 'Todas' || activity.location === filter,
+    (activity) =>
+      filter === 'Todas'
+      || activity.location === filter
+      || activity.location === 'Ambas sedes',
   );
   const [featuredActivity, ...otherActivities] = filteredActivities;
 
@@ -259,7 +429,7 @@ export function VolunteerActivitiesScreen() {
               ⌖  {featuredActivity.location} · {featuredActivity.place}
             </Text>
             <PrimaryButton
-              title="Ver actividad y confirmar"
+              title="Ver actividad e inscribirme"
               onPress={() =>
                 router.push({
                   pathname: '/volunteer/activity/[activityId]',
@@ -627,10 +797,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flex: 1,
   },
-  qrTime: {
-    color: Iskali.forest,
-    fontSize: 12,
+  qrActivityOption: {
+    gap: 4,
+    borderWidth: 1,
+  },
+  qrActivityOptionSelected: {
+    gap: 4,
+    borderWidth: 1,
+    borderColor: Iskali.forest,
+    backgroundColor: Iskali.greenLight,
+  },
+  qrActivityTitle: {
+    color: Iskali.text,
+    fontSize: 13,
     fontWeight: '700',
+  },
+  qrActivityDetail: {
+    color: Iskali.muted,
+    fontSize: 11,
   },
   featuredActivity: {
     backgroundColor: Iskali.forestDark,

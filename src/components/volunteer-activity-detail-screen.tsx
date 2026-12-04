@@ -3,21 +3,25 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Iskali } from '@/constants/iskali-theme';
-import { useVolunteerData } from '@/context/volunteer-context';
-import { listar, type Actividad } from '@/services/actividades';
+import {
+  cancelarInscripcion,
+  inscribir,
+  listarParaVoluntario,
+  type Actividad,
+} from '@/services/actividades';
 import { AppFrame, Panel, PrimaryButton, Tag, TextButton } from '@/components/iskali-ui';
 
 export function VolunteerActivityDetailScreen() {
   const { activityId } = useLocalSearchParams<{ activityId: string }>();
-  const { attendance, toggleAttendance } = useVolunteerData();
   const [activity, setActivity] = useState<Actividad | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
 
-    listar()
+    listarParaVoluntario()
       .then((items) => {
         if (active) {
           setActivity(items.find((item) => item.id === activityId) ?? null);
@@ -43,6 +47,36 @@ export function VolunteerActivityDetailScreen() {
     };
   }, [activityId]);
 
+  async function toggleRegistration() {
+    if (!activity || isSubmitting) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError('');
+    try {
+      if (activity.registered) {
+        await cancelarInscripcion(activity.id);
+      } else {
+        await inscribir(activity.id);
+      }
+
+      setActivity({
+        ...activity,
+        registered: !activity.registered,
+        confirmed: activity.confirmed + (activity.registered ? -1 : 1),
+      });
+    } catch (registrationError: unknown) {
+      setError(
+        registrationError instanceof Error
+          ? registrationError.message
+          : 'No se pudo actualizar tu inscripción.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <AppFrame role="volunteer" activeTab="activities" title="Cargando actividad">
@@ -67,8 +101,6 @@ export function VolunteerActivityDetailScreen() {
     );
   }
 
-  const confirmed = attendance[activity.id] === true;
-
   return (
     <AppFrame role="volunteer" activeTab="activities" title={activity.title} subtitle={activity.date}>
       <TextButton title="← Actividades" onPress={() => router.back()} />
@@ -81,38 +113,60 @@ export function VolunteerActivityDetailScreen() {
         <Text style={styles.detailText}>⌖  {activity.place}</Text>
         <Text style={styles.detailText}>◷  {activity.time}</Text>
         <Text style={styles.detailText}>
-          ♙  Cupo: {activity.capacity} voluntarios ({activity.confirmed} confirmados)
+          ♙  {activity.capacity === null
+            ? `${activity.confirmed} personas inscritas`
+            : `Cupo: ${activity.capacity} voluntarios (${activity.confirmed} inscritos)`}
         </Text>
       </Panel>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Descripción</Text>
-        <Text style={styles.bodyText}>{activity.description}</Text>
+        <Text style={styles.bodyText}>{activity.description || 'Sin descripción disponible.'}</Text>
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Qué llevar</Text>
-        <Text style={styles.bodyText}>{activity.whatToBring}</Text>
-      </View>
+      {activity.whatToBring ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Qué llevar</Text>
+          <Text style={styles.bodyText}>{activity.whatToBring}</Text>
+        </View>
+      ) : null}
 
       <Panel style={styles.rewardPanel}>
         <Text style={styles.rewardText}>Recompensa: +{activity.points} pts al registrar tu asistencia</Text>
       </Panel>
 
-      {confirmed ? (
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {activity.registered ? (
         <>
           <Panel style={styles.confirmedPanel}>
-            <Text style={styles.confirmedText}>✓ Asistencia confirmada</Text>
+            <Text style={styles.confirmedText}>
+              {activity.attendanceRegistered
+                ? '✓ Asistencia registrada'
+                : '✓ Inscripción confirmada'}
+            </Text>
           </Panel>
           <PrimaryButton
-            title="Cancelar mi asistencia"
-            onPress={() => toggleAttendance(activity.id)}
+            title={activity.attendanceRegistered ? 'Ver estado de asistencia' : 'Mostrar mi QR de asistencia'}
+            onPress={() =>
+              router.push({
+                pathname: '/volunteer/qr',
+                params: { activityId: activity.id },
+              })
+            }
           />
+          {!activity.attendanceRegistered ? (
+            <PrimaryButton
+              title={isSubmitting ? 'Actualizando…' : 'Cancelar inscripción'}
+              onPress={toggleRegistration}
+              disabled={isSubmitting}
+            />
+          ) : null}
         </>
       ) : (
         <PrimaryButton
-          title="Confirmar asistencia"
-          onPress={() => toggleAttendance(activity.id)}
+          title={isSubmitting ? 'Inscribiendo…' : 'Inscribirme'}
+          onPress={toggleRegistration}
+          disabled={isSubmitting}
         />
       )}
     </AppFrame>
@@ -162,5 +216,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  errorText: {
+    color: '#A1352B',
+    fontSize: 12,
+    lineHeight: 18,
   },
 });

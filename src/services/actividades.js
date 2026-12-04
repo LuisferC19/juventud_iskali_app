@@ -11,9 +11,12 @@ function fromApi(activity) {
     date: activity.date,
     time: activity.time,
     endTime: activity.endTime ?? '',
-    capacity: Number(activity.capacity),
+    capacity: activity.capacity == null ? null : Number(activity.capacity),
     points: Number(activity.points),
     confirmed: Number(activity.confirmed),
+    registered: activity.registered === true,
+    attendanceRegistered: activity.attendanceRegistered === true,
+    credentialAvailable: activity.credentialAvailable === true,
     description: activity.description ?? '',
     whatToBring: activity.whatToBring ?? '',
   };
@@ -46,6 +49,11 @@ export async function listar() {
   return result.activities.map(fromApi);
 }
 
+export async function listarParaVoluntario() {
+  const result = await apiRequest('/mobile/activities');
+  return result.activities.map(fromApi);
+}
+
 export async function crear(datos) {
   const result = await apiRequest('/activities', {
     method: 'POST',
@@ -64,4 +72,19 @@ export async function editar(id, datos) {
 
 export async function eliminar(id) {
   await apiRequest(`/activities/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function inscribir(id) {
+  await apiRequest(`/mobile/activities/${encodeURIComponent(id)}/signup`, { method: 'POST' });
+}
+
+export async function cancelarInscripcion(id) {
+  await apiRequest(`/mobile/activities/${encodeURIComponent(id)}/signup`, { method: 'DELETE' });
+}
+
+export async function emitirCredencial(id) {
+  const result = await apiRequest(`/mobile/activities/${encodeURIComponent(id)}/credential`, {
+    method: 'POST',
+  });
+  return result.credential;
 }
